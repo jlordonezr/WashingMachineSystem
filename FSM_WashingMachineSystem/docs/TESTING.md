@@ -188,4 +188,5 @@ Leave the controller running for 7 days with at least one wash a day. Check dail
 | 2026-11-25 | 3.18.1 | Upload over Wi-Fi (espota.py) to 192.168.40.30 | Accepted; back up within seconds (`/api/ping` uptime 11 s); the served page has the Cycle mode bar and Start cycle, no old start buttons |
 | — | 3.18.1 | Hardware H18 (three modes), H24 (Reuse all) | Not done yet |
 | 2026-11-30 | 3.18.2 | PC tests, firmware build | All suites pass, browser tests A1–A26 (179 checks) with portable Node.js; unit P3, P5 rewritten, P6–P10 added (76 checks); simulation F39–F41; history S12; with the 3.18.1 pump settings P6 reproduces the fault (pump on 1.3 s of a 60 s draw); 1,401,157 bytes flash, 100,292 bytes RAM with core 3.3.12 |
+| 2026-11-30 | 3.18.2 | Upload over Wi-Fi (espota.py) to 192.168.40.27 | Accepted; back up within seconds (`/api/ping` uptime 5 s); the served page has the *Pump start time* setting |
 | — | 3.18.2 | Hardware H25 (pump start) | Not done yet |
