@@ -74,7 +74,9 @@ static void applyLocked() {
     case modeSaveTank:   b = 1 | 4;                break;
     case modeManualWash: b = 1 | 2 | 16;           break;
   }
-  if (effective == modeTankFill && !(tank.full() || highRaw) && tankWashPulse()) b |= 16;
+  // Wash pulses only once the pump has started (3.18.2): during the start all
+  // its water must reach the machine, or PumpGuard would read "no water".
+  if (effective == modeTankFill && !(tank.full() || highRaw) && pump.started(millis()) && tankWashPulse()) b |= 16;
   writePins(b);
 }
 
@@ -90,7 +92,7 @@ void safetyTick() {
   // Pump cut-off: no tap-sensor pulse for PUMP_NO_FLOW_MS while the pump runs.
   uint32_t count = tapPulseCount;                       // 32-bit reads are atomic on the ESP32
   if (count != tapCountSeen) { tapCountSeen = count; tapLastPulseMs = now; }
-  pump.configure(PUMP_START_GRACE_MS, PUMP_NO_FLOW_MS);
+  pump.configure(cfg.pumpStartMs, PUMP_NO_FLOW_MS, PUMP_RETRY_MS, PUMP_RETRY_STARTS);
   if (effective == modeTankFill && pump.mustStop(tapLastPulseMs, tapStartsSeen, now)) {
     requested = modeTapFill;                            // the tap covers any remaining draw
     events.pumpStopped = true;
@@ -140,8 +142,9 @@ void resetTankWash()          { GwLockGuard g; tankWashStarted = false; }
 
 bool pumpAllow(bool wantTankWater) {
   GwLockGuard g;
-  return pump.allow(wantTankWater && tank.hasWater(), tapStartsSeen, millis());
+  return pump.allow(wantTankWater && tank.hasWater(), tapStartsSeen, tapLastPulseMs, millis());
 }
+uint8_t pumpRetries()    { GwLockGuard g; return pump.retries(); }
 void pumpResetForStep()  { GwLockGuard g; pump.reset(); }
 void pumpResetForCycle() { GwLockGuard g; pump.clearDryStarts(); }
 void pumpNoteFlowStarts(uint32_t tapStarts) { GwLockGuard g; tapStartsSeen = tapStarts; }

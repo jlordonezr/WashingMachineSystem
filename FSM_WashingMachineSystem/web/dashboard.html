@@ -603,6 +603,8 @@ footer{max-width:1040px;margin:0 auto;padding:0 20px 32px;font-size:0.8125rem;co
           <span class="inp"><input id="f-edgeS" aria-describedby="h-edgeS e-edgeS" type="number" name="edgeS" min="1" max="30" step="0.5" required><em aria-hidden="true">s</em></span><p class="ferr" id="e-edgeS" hidden></p></div>
         <div class="field"><span><label for="f-flowOnLpm">Flow threshold</label><small id="h-flowOnLpm">Water counts as flowing above this rate and as stopped below it; raise it if noise or a trickle confuses the steps (in litres per minute)</small></span>
           <span class="inp"><input id="f-flowOnLpm" aria-describedby="h-flowOnLpm e-flowOnLpm" type="number" name="flowOnLpm" min="0.2" max="10" step="0.1" required><em aria-hidden="true">L/min</em></span><p class="ferr" id="e-flowOnLpm" hidden></p></div>
+        <div class="field"><span><label for="f-pumpStartS">Pump start time</label><small id="h-pumpStartS">How long the tank pump has after starting to get water to the flow sensor before the tap takes over; raise it if the event log shows “Pump stopped: no water after starting” although the pump works (in seconds)</small></span>
+          <span class="inp"><input id="f-pumpStartS" aria-describedby="h-pumpStartS e-pumpStartS" type="number" name="pumpStartS" min="1" max="10" step="0.5" required><em aria-hidden="true">s</em></span><p class="ferr" id="e-pumpStartS" hidden></p></div>
         <div class="field"><span><label for="f-minFillLitres">Minimum fill</label><small id="h-minFillLitres">Water the machine must take before a drain can end a fill step; stops an early drain or a splash from skipping the wash (in litres)</small></span>
           <span class="inp"><input id="f-minFillLitres" aria-describedby="h-minFillLitres e-minFillLitres" type="number" name="minFillLitres" min="0.5" max="50" step="0.5" required><em aria-hidden="true">L</em></span><p class="ferr" id="e-minFillLitres" hidden></p></div>
         <div class="field"><span><label for="f-saveMinLpm">Minimum flow to save</label><small id="h-saveMinLpm">In step 4, rinse water goes to the tank only while the drain flow is above this. At or below it the fill valve closes and the drain opens at once; saving starts again when the flow stays above it for 2 s (in litres per minute)</small></span>
@@ -1445,7 +1447,7 @@ footer{max-width:1040px;margin:0 auto;padding:0 20px 32px;font-size:0.8125rem;co
           restoreHistory(h,replacing).then(function(){
             if(!h.settings)return;
             var c=h.settings,b=new URLSearchParams();
-            ['washPeriodS','washOpenS','manualWashMaxMin','drain2Min','edgeS','flowOnLpm','minFillLitres','saveMinLpm','stepAlertMin','tankMaxAgeH','ntfyServer','ntfyTopic','timeZone','language']
+            ['washPeriodS','washOpenS','manualWashMaxMin','drain2Min','edgeS','pumpStartS','flowOnLpm','minFillLitres','saveMinLpm','stepAlertMin','tankMaxAgeH','ntfyServer','ntfyTopic','timeZone','language']
               .forEach(function(k){if(c[k]!==undefined)b.append(k,c[k])});
             // Files from before 3.6 number other screen fonts: keep the current one.
             if(c.screenFont!==undefined&&c.screenFontCount===4)b.append('screenFont',c.screenFont);
@@ -1491,7 +1493,7 @@ footer{max-width:1040px;margin:0 auto;padding:0 20px 32px;font-size:0.8125rem;co
   var form=$('settingsForm'),viewerSet=false;
   function fill(c){
     form.washPeriodS.value=c.washPeriodS;form.washOpenS.value=c.washOpenS;form.drain2Min.value=c.drain2Min;
-    form.edgeS.value=c.edgeS;form.flowOnLpm.value=c.flowOnLpm;form.minFillLitres.value=c.minFillLitres;form.saveMinLpm.value=c.saveMinLpm!==undefined?c.saveMinLpm:0.5;form.stepAlertMin.value=c.stepAlertMin;form.tankMaxAgeH.value=c.tankMaxAgeH;form.manualWashMaxMin.value=c.manualWashMaxMin;
+    form.edgeS.value=c.edgeS;form.pumpStartS.value=c.pumpStartS!==undefined?c.pumpStartS:3;form.flowOnLpm.value=c.flowOnLpm;form.minFillLitres.value=c.minFillLitres;form.saveMinLpm.value=c.saveMinLpm!==undefined?c.saveMinLpm:0.5;form.stepAlertMin.value=c.stepAlertMin;form.tankMaxAgeH.value=c.tankMaxAgeH;form.manualWashMaxMin.value=c.manualWashMaxMin;
     form.allowRemoteStart.checked=!!c.allowRemoteStart;form.ntfyServer.value=c.ntfyServer;
     form.ntfyTopic.value=c.ntfyTopic;form.timeZone.value=c.timeZone;form.buzzerOn.checked=!!c.buzzerOn;
     form.language.value=c.language==='en'?'en':'es';setLang(form.language.value);
@@ -1529,7 +1531,7 @@ footer{max-width:1040px;margin:0 auto;padding:0 20px 32px;font-size:0.8125rem;co
     if(bad){var c=form.querySelectorAll('[aria-invalid=true]').length;
       toast(c===1?t('One setting needs attention. Nothing was saved.'):t('Some settings need attention. Nothing was saved.'),true);bad.focus();return;}
     var body=new URLSearchParams();
-    ['washPeriodS','washOpenS','manualWashMaxMin','drain2Min','edgeS','flowOnLpm','minFillLitres','saveMinLpm','stepAlertMin','tankMaxAgeH','ntfyServer','ntfyTopic','timeZone','webPassword','otaPassword','viewerPassword','language','screenFont']
+    ['washPeriodS','washOpenS','manualWashMaxMin','drain2Min','edgeS','pumpStartS','flowOnLpm','minFillLitres','saveMinLpm','stepAlertMin','tankMaxAgeH','ntfyServer','ntfyTopic','timeZone','webPassword','otaPassword','viewerPassword','language','screenFont']
       .forEach(function(k){body.append(k,form[k].value)});
     body.append('allowRemoteStart',form.allowRemoteStart.checked?'1':'0');
     body.append('viewerOn',form.viewerOn.checked?'1':'0');

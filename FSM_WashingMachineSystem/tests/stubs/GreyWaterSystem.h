@@ -11,6 +11,7 @@
 #define FLOW_ON_LPM 1.0f
 #define MIN_FILL_LITRES 3.0f
 #define SAVE_MIN_LPM 0.5f
+#define PUMP_START_GRACE_MS 3000
 #define DEFAULT_NTFY_SERVER "https://ntfy.hostux.net"
 #define OLD_DEFAULT_NTFY_SERVER "https://ntfy.sh"
 #define DEFAULT_TIME_ZONE "<-05>5"

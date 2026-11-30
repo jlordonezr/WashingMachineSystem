@@ -1,4 +1,18 @@
-# Reuse Water System – Firmware 3.18.1 (Wi-Fi)
+# Reuse Water System – Firmware 3.18.2 (Wi-Fi)
+
+## What's new in 3.18.2: the tank pump no longer gives up after one slow start
+
+**The fault:** with water in the tank, step 1 sometimes filled the machine with tap water. When the pump started, `PumpGuard` gave it 1 s to get water to the tap sensor. A pump that needed longer (air in the hose, a check valve, a long pipe) was stopped as "dry", the tap valve opened, and the pump was blocked until the machine started a *new* draw. The machine kept drawing from the tap, so no new draw came: the rest of the fill was tap water. The simulation reproduced it: a pump that needs 1.2 s reused 0.1 L instead of 15.8 L in step 1. The same applied to step 3 in Reuse all, and to any short gap in the pump's water (an air pocket), which reads as "the machine closed its inlet".
+
+**What changed:**
+
+- **Pump start time** (new setting, *Tiempo de arranque de la bomba*, default 3 s, 1–10 s): how long the pump has after starting before it is judged. With no water by then plus 0.3 s it stops. The 0.3 s cut-off when the machine closes its inlet is unchanged.
+- **The pump tries again while the machine keeps drawing:** 5 s after a cut-off, if tap water is still flowing through the sensor, the pump starts again, up to 3 times per draw (`PUMP_RETRY_MS`, `PUMP_RETRY_STARTS`). Event: *Pump on again: machine still drawing (try n of 3)*. It never restarts into a closed inlet: with no tap-sensor pulse in the last 0.3 s it waits.
+- **The tank-wash valve stays closed while the pump starts**, so all its water goes to the machine.
+- **Dry starts are counted correctly:** tap water still running in the first 0.3 s after the pump starts (while the tap valve closes) no longer counts as the pump delivering. Without this, a retry could never count as dry and the *tank pump not pumping* alert would not come.
+- Settings version 13 adds `pumpStartMs` at the end (328 → 332 bytes); versions 4 to 12 are migrated and keep every value. `GET/POST /api/settings` carry `pumpStartS`.
+
+Tests: unit P3 and P5 rewritten (they asserted the old "no retry in the same draw"), P6–P10 added; simulation F39 (pump needs 1.5 s), F40 (air pocket mid-draw), F41 (pump delivers nothing: 4 tries, one alert, the cycle ends on tap water); history S12 (version 12 → 13); dashboard A26.
 
 ## What's new in 3.18.1: one mode bar and one Start button in the app
 

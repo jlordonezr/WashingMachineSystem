@@ -514,18 +514,18 @@ static void buildSettingsJson(char* buf, size_t size) {
   jsonEscape(topic,   sizeof(topic),   cfg.ntfyTopic);
   jsonEscape(tz,      sizeof(tz),      cfg.timeZone);
   snprintf(buf, size,
-    "{\"language\":\"%s\",\"screenFont\":%u,\"screenFontCount\":%u,\"buzzerOn\":%s,\"minFillLitres\":%.1f,\"saveMinLpm\":%.1f,\"flowOnLpm\":%.1f,\"washPeriodS\":%.2f,\"washOpenS\":%.2f,\"drain2Min\":%lu,\"edgeS\":%.1f,"
+    "{\"language\":\"%s\",\"screenFont\":%u,\"screenFontCount\":%u,\"buzzerOn\":%s,\"minFillLitres\":%.1f,\"saveMinLpm\":%.1f,\"flowOnLpm\":%.1f,\"washPeriodS\":%.2f,\"washOpenS\":%.2f,\"drain2Min\":%lu,\"edgeS\":%.1f,\"pumpStartS\":%.1f,"
     "\"stepAlertMin\":%lu,\"tankMaxAgeH\":%u,\"manualWashMaxMin\":%lu,\"allowRemoteStart\":%s,"
     "\"ntfyServer\":\"%s\",\"ntfyTopic\":\"%s\",\"timeZone\":\"%s\",\"viewerOn\":%s}",
     cfg.language == LANG_EN ? "en" : "es", (unsigned)cfg.screenFont, (unsigned)SCREEN_FONT_COUNT, cfg.buzzerOn ? "true" : "false", cfg.minFillLitres, cfg.saveMinLpm, cfg.flowOnLpm, cfg.washPeriodMs / 1000.0f, cfg.washOpenMs / 1000.0f,
-    (unsigned long)(cfg.drain2DurationMs / 60000UL), cfg.edgeDetectMs / 1000.0f,
+    (unsigned long)(cfg.drain2DurationMs / 60000UL), cfg.edgeDetectMs / 1000.0f, cfg.pumpStartMs / 1000.0f,
     (unsigned long)(cfg.stepAlertMs / 60000UL), (unsigned)cfg.tankMaxAgeHours,
     (unsigned long)(cfg.manualWashMs / 60000UL), cfg.allowRemoteStart ? "true" : "false", server_, topic, tz,
     cfg.viewerPassword[0] ? "true" : "false");
 }
 
 static void sendSettings() {
-  char buf[800];
+  char buf[900];
   buildSettingsJson(buf, sizeof(buf));
   sendJson(200, buf);
 }
@@ -566,6 +566,11 @@ static void handleSettingsPost() {
     float v = server.arg("saveMinLpm").toFloat();
     if (!(v >= 0.5f && v <= 10.0f)) { sendError(400, "Minimum flow to save: use 0.5 to 10 L/min."); return; }
     next.saveMinLpm = v;
+  }
+  if (server.hasArg("pumpStartS") && server.arg("pumpStartS").length() > 0) {   // 3.18.2
+    float v = server.arg("pumpStartS").toFloat();
+    if (!(v >= 1.0f && v <= 10.0f)) { sendError(400, "Pump start time: use 1 to 10 s."); return; }
+    next.pumpStartMs = (uint32_t)(v * 1000.0f + 0.5f);
   }
   if (server.hasArg("flowOnLpm") && server.arg("flowOnLpm").toFloat() > 0)
     next.flowOnLpm = server.arg("flowOnLpm").toFloat();
@@ -645,7 +650,7 @@ static void handleSettingsPost() {
 // ── Water history: export and restore ──────────────────────────────────────
 static void handleHistoryGet() {
   if (!authorized()) return;
-  char buf[1800];
+  char buf[1900];
   int n = snprintf(buf, sizeof(buf),
     "{\"format\":\"greywater-history\",\"version\":%u,\"fw\":\"%s\","
     "\"totalTap\":%.2f,\"totalReused\":%.2f,\"totalSaved\":%.2f,\"totalCycles\":%lu,"
@@ -663,7 +668,7 @@ static void handleHistoryGet() {
     stats.lastMode == LAST_MODE_UNKNOWN ? -1 : (int)stats.lastMode,
     (unsigned long)stats.stepAvgS[0], (unsigned long)stats.stepAvgS[1], (unsigned long)stats.stepAvgS[2],
     (unsigned)stats.stepSamples[0], (unsigned)stats.stepSamples[1], (unsigned)stats.stepSamples[2]);
-  if (currentRole == roleAdmin && n > 0 && n < (int)sizeof(buf) - 800) {
+  if (currentRole == roleAdmin && n > 0 && n < (int)sizeof(buf) - 900) {
     buildSettingsJson(buf + n, sizeof(buf) - n - 2);   // settings travel with the history (no passwords)
     strlcat(buf, "}", sizeof(buf));
   } else if (n > 0 && n < (int)sizeof(buf) - 8) {

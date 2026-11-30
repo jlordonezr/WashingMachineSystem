@@ -342,22 +342,29 @@ int main() {
   //  - water passes the tap sensor from the tap (tap mode) or from the pump
   //    (tank mode) at 8 L/min, but the pump delivers nothing for spinUpMs after
   //    it starts, and nothing at all if dry is set;
-  //  - the firmware logic: PumpGuard::mustStop every pass, allow() every 250 ms.
+  //  - the firmware logic: PumpGuard::mustStop every pass, allow() every 250 ms,
+  //    with the 3.18.2 defaults (3 s start, 300 ms, retry after 5 s, 3 retries per draw);
+  //  - airFrom..airTo: the pump delivers nothing in that window (an air pocket);
+  //  - old318 = true uses the 3.18.1 settings (1 s start, no retry in the same draw).
   // useGuard = false reproduces firmware 2.4 (pump on while the slow meter reads flowing).
-  struct PumpRun { int pumpStarts = 0; uint32_t deadHeadMs = 0, worstDeadHeadMs = 0, pumpOnMs = 0; uint32_t dry = 0; };
-  auto pumpSim = [](std::function<bool(uint32_t)> draw, uint32_t endMs, uint32_t spinUpMs, bool dry, bool useGuard) {
-    FlowMeter tap = makeMeter(TAP_PPL); PumpGuard g; g.configure(1000, 300);
+  struct PumpRun { int pumpStarts = 0; uint32_t deadHeadMs = 0, worstDeadHeadMs = 0, pumpOnMs = 0, tapMs = 0; uint32_t dry = 0; };
+  auto pumpSim = [](std::function<bool(uint32_t)> draw, uint32_t endMs, uint32_t spinUpMs, bool dry, bool useGuard,
+                    uint32_t airFrom = 0, uint32_t airTo = 0, bool old318 = false) {
+    FlowMeter tap = makeMeter(TAP_PPL); PumpGuard g;
+    if (old318) g.configure(1000, 300, 5000, 0); else g.configure(3000, 300, 5000, 3);
     PumpRun r; bool tank = false; uint32_t pumpSince = 0, pulses = 0, lastPulseMs = 0, seen = 0, dh = 0; double acc = 0;
     for (uint32_t t = 0; t < endMs; t += 10) {
       bool d = draw(t);
-      bool delivering = tank ? (!dry && t - pumpSince >= spinUpMs) : true;
+      bool air = t >= airFrom && t < airTo;
+      bool delivering = tank ? (!dry && !air && t - pumpSince >= spinUpMs) : true;
+      if (d && !tank) r.tapMs += 10;
       if (d && delivering) { acc += 8.0 / 60.0 * TAP_PPL * 0.010; while (acc >= 1) { acc -= 1; ++pulses; } }
       if (pulses != seen) { seen = pulses; lastPulseMs = t; }
       if (useGuard && tank && g.mustStop(lastPulseMs, tap.starts(), t)) tank = false;
       tap.update(pulses, t);
       if (t % 250 == 0) {
         bool want = tap.flowing();
-        bool on = useGuard ? g.allow(want, tap.starts(), t) : want;
+        bool on = useGuard ? g.allow(want, tap.starts(), lastPulseMs, t) : want;
         if (on && !tank) { tank = true; pumpSince = t; ++r.pumpStarts; }
         if (!on) tank = false;
       }
@@ -382,12 +389,12 @@ int main() {
     CHECK(r.pumpStarts == 1 && r.pumpOnMs > 20000, "pump tripped during spin-up");
   });
 
-  test("P3 dry pump (no water delivered): stops within 1.3 s, tap takes over, no retry on the same draw", [&] {
-    PumpRun r = pumpSim([](uint32_t t) { return t >= 1000 && t < 31000; }, 40000, 0, true, true);
+  test("P3 dry pump (no water delivered): each try stops within 3.3 s, the tap takes over, 3 more tries in the same draw (3.18.2)", [&] {
+    PumpRun r = pumpSim([](uint32_t t) { return t >= 1000 && t < 46000; }, 55000, 0, true, true);
     std::printf("    pump starts %d, pump on %u ms, dry starts %u\n", r.pumpStarts, r.pumpOnMs, r.dry);
-    CHECK(r.pumpStarts == 1, "pump retried on the same draw");
-    CHECK(r.pumpOnMs <= 1300, "dry pump ran more than 1.3 s");
-    CHECK(r.dry == 1, "dry start not counted");
+    CHECK(r.pumpStarts == 4, "a dry pump was not tried exactly 1 + 3 times in one draw");
+    CHECK(r.pumpOnMs <= 4 * 3300 + 40, "dry pump ran more than 3.3 s per try");
+    CHECK(r.dry == 4, "dry starts not counted");
   });
 
   test("P4 machine draws in bursts (8 s on, 4 s off): pump follows each draw, never runs on", [&] {
@@ -398,12 +405,59 @@ int main() {
     CHECK(now.worstDeadHeadMs <= 350, "pump ran on after a draw ended");
   });
 
-  test("P5 short pause (1 s) between draws: pump stays off for the next draw, tap supplies it", [&] {
-    auto twoDraws = [](uint32_t t) { return (t >= 1000 && t < 11000) || (t >= 12000 && t < 22000); };
-    PumpRun r = pumpSim(twoDraws, 30000, 400, false, true);
-    std::printf("    pump starts %d, worst dead-head %u ms\n", r.pumpStarts, r.worstDeadHeadMs);
+  test("P5 short pause (1 s) between draws: pump stops in the pause, the tap starts the next draw, the pump takes over after 5 s (3.18.2)", [&] {
+    auto twoDraws = [](uint32_t t) { return (t >= 1000 && t < 11000) || (t >= 12000 && t < 32000); };
+    PumpRun r = pumpSim(twoDraws, 40000, 400, false, true);
+    std::printf("    pump starts %d, worst dead-head %u ms, tap %u ms\n", r.pumpStarts, r.worstDeadHeadMs, r.tapMs);
     CHECK(r.worstDeadHeadMs <= 350, "pump ran on during the short pause");
-    CHECK(r.pumpStarts == 1, "pump restarted without a new confirmed draw");
+    CHECK(r.pumpStarts == 2, "pump did not take over the second draw (until 3.18.1 the tap supplied all of it)");
+    CHECK(r.tapMs <= 11000, "tap supplied more than 11 s of the 30 s of draws");
+  });
+
+  test("P6 pump needs 1.5 s to deliver: tank water for the whole draw (3.18.1 switched to the tap for good)", [&] {
+    auto draw = [](uint32_t t) { return t >= 1000 && t < 61000; };
+    PumpRun now = pumpSim(draw, 70000, 1500, false, true), old = pumpSim(draw, 70000, 1500, false, true, 0, 0, true);
+    std::printf("    pump on: 3.18.2 %u ms, 3.18.1 %u ms of a 60 s draw\n", now.pumpOnMs, old.pumpOnMs);
+    CHECK(now.pumpStarts == 1 && now.dry == 0, "slow pump start stopped the pump");
+    CHECK(now.pumpOnMs > 50000, "pump ran less than 50 s of the 60 s draw");
+    CHECK(old.pumpOnMs < 2000 && old.dry == 1, "model did not reproduce the 3.18.1 fault");
+  });
+
+  test("P7 air pocket: the pump delivers nothing for 0.6 s mid-draw; it stops, the tap covers, the pump takes over again (3.18.2)", [&] {
+    PumpRun r = pumpSim([](uint32_t t) { return t >= 1000 && t < 61000; }, 70000, 400, false, true, 20000, 20600);
+    std::printf("    pump starts %d, pump on %u ms, tap %u ms\n", r.pumpStarts, r.pumpOnMs, r.tapMs);
+    CHECK(r.pumpStarts == 2, "pump did not try again after the air pocket");
+    CHECK(r.pumpOnMs > 45000, "pump ran less than 45 s of the 60 s draw");
+  });
+
+  test("P8 no retry into a closed inlet: the machine stops drawing just after a dry stop", [&] {
+    // Draw confirmed at about 5.5 s; the dry pump stops at about 8.8 s; the draw ends at 9.5 s.
+    PumpRun r = pumpSim([](uint32_t t) { return t >= 1000 && t < 9500; }, 30000, 0, true, true);
+    std::printf("    pump starts %d, worst dead-head %u ms\n", r.pumpStarts, r.worstDeadHeadMs);
+    CHECK(r.pumpStarts == 1, "pump tried again although the machine had stopped drawing");
+    CHECK(r.worstDeadHeadMs <= 350, "pump ran more than 0.35 s against the closed inlet");
+  });
+
+  test("P9 PumpGuard timing across the millis() wrap: start, dry stop, retry", [&] {
+    PumpGuard g; g.configure(3000, 300, 5000, 3);
+    uint32_t t0 = 0xFFFFF000u;                                   // about 4 s before the wrap
+    CHECK(g.allow(true, 1, t0, t0), "pump not allowed");
+    CHECK(!g.mustStop(t0, 1, t0 + 3200), "stopped before 3.3 s");
+    CHECK(g.mustStop(t0, 1, t0 + 3300) && g.lastStopDry(), "not stopped dry at 3.3 s");
+    uint32_t stop = t0 + 3300, tapPulse = stop + 5100;            // tap water still flowing after the stop
+    CHECK(!g.allow(true, 1, tapPulse, stop + 4990), "tried again before 5 s");
+    CHECK(g.allow(true, 1, tapPulse, stop + 5200) && g.retries() == 1, "no retry after 5 s with the machine drawing");
+    CHECK(!g.started(stop + 5200) && g.started(stop + 5200 + 3000), "started() wrong across the wrap");
+  });
+
+  test("P10 tap water still running in the first 0.3 s after the pump starts is not the pump: the stop counts as dry", [&] {
+    PumpGuard g; g.configure(3000, 300, 5000, 3);
+    CHECK(g.allow(true, 1, 0, 1000), "pump not allowed");
+    CHECK(g.mustStop(1250, 1, 4300) && g.lastStopDry() && g.dryStarts() == 1, "a tap pulse 0.25 s after the start hid a dry pump");
+    CHECK(g.allow(true, 2, 4300, 4400), "pump not allowed on a new draw");
+    CHECK(!g.mustStop(4800, 2, 5000), "stopped during the start time");       // first pump pulse 0.4 s after the start
+    CHECK(!g.mustStop(7350, 2, 7500), "pump with water flowing stopped");
+    CHECK(g.mustStop(7350, 2, 7650) && !g.lastStopDry(), "pump with water stopped as dry, or not 0.3 s after its last pulse");
   });
 
   std::printf("\n%d checks passed, %d failed\n", passes, failures);

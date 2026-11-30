@@ -36,6 +36,8 @@ static uint64_t stopHeldUntil = 0;
 static bool startIsDown() { for (auto& p : startPresses) if (simUs >= p.first && simUs < p.second) return true; return false; }
 static bool lowStuckDry = false;            // F7: the low float has failed and always reads dry
 static bool highBobs = false;               // F8: between 38 and 41 L the high float bobs every 300 ms
+static double pumpPrimeS = 0.4;             // the pump delivers water this long after it switches on (F39-F41: slower)
+static double pumpAirFrom = -1, pumpAirTo = -1;   // F40: program time in which the pump delivers nothing (an air pocket)
 int digitalRead(int p) {
   if (p == IN_LOWLEVEL)  return (!lowStuckDry && tankL > 10.0) ? HIGH : LOW;
   if (p == IN_HIGHLEVEL) {
@@ -79,7 +81,8 @@ static int failures = 0, passes = 0;
 struct Rec { std::vector<std::pair<int,double>> states; std::vector<std::string> msgs; uint32_t worstDeadHeadMs = 0, deadHead = 0;
              double pumpOnFirst = -1; bool savedWhileSaving = false; bool pumpWhileTap = false;
              bool pumpInState[8] = {}; bool fillEverOn = false;   // 3.18: pump on in each state; fill valve ever on
-             int fillSwitches = 0; bool fillWhileHighWet = false, washWhileHighWet = false; uint32_t fillOnAfterHighMs = 0, highWetMs = 0; };
+             int fillSwitches = 0; bool fillWhileHighWet = false, washWhileHighWet = false; uint32_t fillOnAfterHighMs = 0, highWetMs = 0;
+             uint32_t dryRun = 0, worstDryRunMs = 0; bool washAtPumpStart = false; };   // 3.18.2: pump on without delivering; wash valve open while the pump starts
 static Rec rec;
 static double pumpSince = -1, tapAcc = 0, drainAcc = 0;
 
@@ -93,7 +96,10 @@ static void stepWorld(uint32_t dtMs) {
   bool tapOpen = pinOut[OUT_TAP_EV] == HIGH, pumpOn = pinOut[OUT_MOTOR] == HIGH;
   if (pumpOn && pumpSince < 0) pumpSince = now();
   if (!pumpOn) pumpSince = -1;
-  bool pumpDelivers = pumpOn && pumpSince >= 0 && now() - pumpSince >= 0.4 && tankL > 0.5;
+  bool air = t >= pumpAirFrom && t < pumpAirTo;
+  bool pumpDelivers = pumpOn && pumpSince >= 0 && now() - pumpSince >= pumpPrimeS && tankL > 0.5 && !air;
+  if (pumpOn && !pumpDelivers) { rec.dryRun += dtMs; rec.worstDryRunMs = std::max(rec.worstDryRunMs, rec.dryRun); } else rec.dryRun = 0;
+  if (pumpOn && pinOut[OUT_WASH_EV] == HIGH && now() - pumpSince < 2.9) rec.washAtPumpStart = true;
   double tapFlow = (draw && (tapOpen || pumpDelivers)) ? 8.0 : 0.0;
   if (draw && pumpDelivers && !tapOpen) tankL -= 8.0 * dtMs / 60000.0;
   double drainFlow = drain ? 18.0 : 0.0;
@@ -905,6 +911,37 @@ int main(int argc, char** argv) {
     CHECK(pinOut[OUT_TAP_EV] == HIGH && pinOut[OUT_DRAIN_EV] == HIGH, "tap and drain not back to normal");
     CHECK(modeNow() == cmReuseSave && eventSeen("Cycle stopped"), "stop not logged, or Reuse all still reported");
     Preferences p; CHECK(p.getBytesLength("cyc") == 0, "cycle snapshot left behind after STOP");
+  }
+  else if (sc == "F39") {
+    printf("F39 the pump needs 1.5 s to deliver water: step 1 still fills from the tank (3.18.2; 3.18.1 used the tap)\n");
+    pumpPrimeS = 1.5; typicalProgram(); boot(); pressStart(); runFor(140);
+    SystemStatus st; getSystemStatus(st);
+    printf("    step 1: %.1f L tank water, %.1f L tap water; longest pump run without water %u ms\n", st.cycleReusedL, st.cycleTapL, rec.worstDryRunMs);
+    CHECK(st.cycleReusedL > 14 && st.cycleTapL < 2, "step 1 used %.1f L tank and %.1f L tap water", st.cycleReusedL, st.cycleTapL);
+    CHECK(!eventSeen("Pump stopped: no water after starting"), "the slow pump start was taken for a dry pump");
+    CHECK(!rec.washAtPumpStart, "tank-wash valve opened while the pump was starting");
+    CHECK(!rec.pumpWhileTap && rec.worstDeadHeadMs <= 350, "pump with tap %d, against the closed inlet %u ms", rec.pumpWhileTap, rec.worstDeadHeadMs);
+  }
+  else if (sc == "F40") {
+    printf("F40 an air pocket stops the pump's water for 0.6 s mid-draw: the tap covers, the pump takes over again (3.18.2)\n");
+    pumpAirFrom = 60; pumpAirTo = 60.6; typicalProgram(); boot(); pressStart(); runFor(140);
+    SystemStatus st; getSystemStatus(st);
+    printf("    step 1: %.1f L tank water, %.1f L tap water\n", st.cycleReusedL, st.cycleTapL);
+    CHECK(eventSeen("Pump on again: machine still drawing (try 1 of 3)"), "the pump did not try again while the machine drew tap water");
+    CHECK(st.cycleReusedL > 13 && st.cycleTapL < 3, "step 1 used %.1f L tank and %.1f L tap water", st.cycleReusedL, st.cycleTapL);
+    CHECK(!rec.pumpWhileTap && rec.worstDeadHeadMs <= 350, "pump with tap %d, against the closed inlet %u ms", rec.pumpWhileTap, rec.worstDeadHeadMs);
+  }
+  else if (sc == "F41") {
+    printf("F41 the pump delivers nothing (blocked intake, tank full of water): limited tries, one alert, the tap fills, the cycle ends (3.18.2)\n");
+    pumpPrimeS = 1e9; typicalProgram(); boot(); pressStart(); runFor(1800);
+    int dry = eventCountOf("Pump stopped: no water after starting"), alertsSent = 0;
+    for (auto& a : alerts) if (a.title == "Reuse Water: tank pump not pumping") ++alertsSent;
+    printf("    dry stops %d; longest pump run without water %u ms; alerts %d\n", dry, rec.worstDryRunMs, alertsSent);
+    CHECK(eventCountOf("Pump on again: machine still drawing (try 3 of 3)") == 1 && !eventSeen("try 4"), "not exactly 3 more tries in the first draw");
+    CHECK(rec.worstDryRunMs <= 3350, "a dry pump ran %u ms (limit 3.3 s)", rec.worstDryRunMs);
+    CHECK(alertsSent == 1, "pump alert sent %d times", alertsSent);
+    CHECK(activeState == stIdle && stats.totalCycles == 1 && stats.lastTapL > 15, "cycle did not end on tap water (state %d, tap %.1f L)", activeState, stats.lastTapL);
+    CHECK(!rec.pumpWhileTap, "pump and tap valve were on together");
   }
   printf("    %d checks passed, %d failed\n", passes, failures);
   return failures ? 1 : 0;

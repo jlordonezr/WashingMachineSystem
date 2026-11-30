@@ -14,7 +14,8 @@
 // doing, and enforces the interlocks:
 //
 //   - fill valve (rinse water to the tank): never open while the high float is wet
-//   - tank-wash valve: never open while the high float is wet
+//   - tank-wash valve: never open while the high float is wet, nor while the
+//     pump is still starting (3.18.2: all its water goes to the machine first)
 //   - pump: never on while the low float is dry; stops within PUMP_NO_FLOW_MS
 //     when the machine stops drawing (PumpGuard, FlowMeter.h)
 //
@@ -67,6 +68,7 @@ void      resetTankWash();                  // next tank-water fill starts with 
 // Pump (PumpGuard, FlowMeter.h). The fill logic asks every 250 ms; the safety
 // task does the fast cut-off.
 bool      pumpAllow(bool wantTankWater);    // true: fill from the tank now
+uint8_t   pumpRetries();                    // how many times the pump tried again in this draw (3.18.2)
 void      pumpResetForStep();               // a new step begins
 void      pumpResetForCycle();              // a new cycle begins (clears dry-start count)
 void      pumpNoteFlowStarts(uint32_t tapStarts);   // loop() passes the tap meter's start count

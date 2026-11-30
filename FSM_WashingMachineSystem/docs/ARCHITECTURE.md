@@ -1,4 +1,4 @@
-# Architecture – firmware 3.18
+# Architecture – firmware 3.18.2
 
 One Arduino Nano ESP32 runs everything: the wash-cycle state machine, the sensors, five SSR outputs, the OLED, and a web app served from the board. There is no separate server, database or phone app; the dashboard is one page stored in the firmware.
 
@@ -76,7 +76,8 @@ Interlocks, applied on every request and every 20 ms:
 | High float wet (debounced) | `modeSaveTank` | `modeStandby` (fill closed, drain open) |
 | High float wet (debounced or raw) | `modeManualWash` | `modeStandby` (wash valve closed) |
 | High float wet (debounced or raw) | wash pulses in `modeTankFill` | wash valve stays closed |
-| No tap pulse for 300 ms after the 1 s start grace | `modeTankFill` | `modeTapFill` until the machine starts a new draw (PumpGuard) |
+| Pump still starting (first *Pump start time*, 3.18.2) | wash pulses in `modeTankFill` | wash valve stays closed |
+| No tap pulse for 300 ms after the *Pump start time* (setting, default 3 s; 1 s fixed until 3.18.1); pulses in the first 300 ms after the start are the closing tap and don't count | `modeTankFill` | `modeTapFill` until the machine starts a new draw or, from 3.18.2, while it keeps drawing: the pump tries again 5 s after the stop if tap pulses still arrive, up to 3 times per draw (PumpGuard) |
 
 Float debouncing (`TankLevel.h`): the safe reading counts after 0.2 s (high wet, low dry), the other after 2 s. "High wet, low dry" for 3 s is reported as a switch fault.
 

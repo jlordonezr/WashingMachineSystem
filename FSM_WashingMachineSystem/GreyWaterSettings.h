@@ -10,7 +10,7 @@
 // Bump SETTINGS_VERSION / STATS_VERSION whenever a field is added, removed or
 // reordered: stored data with a different version is ignored and replaced by
 // defaults instead of being read into the wrong fields.
-#define SETTINGS_VERSION 12  // 12: the Large screen font of 3.14 (version 11) is removed; the old default alert server moves to the new one (versions 4 to 11 are migrated)
+#define SETTINGS_VERSION 13  // 13: adds the pump start time (3.18.2); 12: the Large screen font of 3.14 (version 11) is removed; the old default alert server moves to the new one (versions 4 to 12 are migrated)
 
 // Language of the screen, the app and the alerts (Settings: Idioma / Language).
 // Spanish is 0 so that settings migrated from older versions start in Spanish.
@@ -52,6 +52,8 @@ struct Settings {
   float    saveMinLpm;        // step 4 saves to the tank only while the drain flow is above this (L/min)
   // ── added in SETTINGS_VERSION 9; must stay last so version 8 data migrates ──
   char     viewerPassword[33]; // dashboard user "viewer" (Overview and Water use, with the Overview controls); empty = off
+  // ── added in SETTINGS_VERSION 13 (3.18.2); must stay last so versions 9-12 migrate ──
+  uint32_t pumpStartMs;       // the tank pump has this long after starting to get water to the tap sensor
 };
 
 extern Settings   cfg;

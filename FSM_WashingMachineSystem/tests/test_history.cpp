@@ -70,6 +70,7 @@ int main(){
     st["cfg"]=std::vector<uint8_t>((uint8_t*)&v6,(uint8_t*)&v6+offsetof(Settings,saveMinLpm)); }   // 3.0 stored 288 bytes
   boot();
   CHECK(cfg.version==SETTINGS_VERSION && cfg.language==LANG_ES, "version 6 settings not migrated to Spanish");
+  CHECK(cfg.pumpStartMs==3000, "version 6 settings: pump start time not the 3 s default (3.18.2)");
   CHECK(cfg.drain2DurationMs==1800000 && cfg.buzzerOn==1 && !strcmp(cfg.ntfyTopic,"gw-private-topic") && !strcmp(cfg.webPassword,"my-new-pass"),
         "version 6 values lost in the migration");
   { Settings saved; memcpy(&saved, st["cfg"].data(), sizeof(saved)); CHECK(saved.version==SETTINGS_VERSION, "migrated settings not saved"); }
@@ -118,7 +119,7 @@ int main(){
   printf("S9 settings from 3.5 (version 9) keep every value; the screen font is the new default (3.6)\n");
   st.clear(); { Settings v9; settingsDefaults(v9); v9.version=9; v9.screenFont=2; v9.saveMinLpm=1.5f; v9.language=LANG_EN;
     strlcpy(v9.viewerPassword,"family-view-2",sizeof(v9.viewerPassword));
-    st["cfg"]=std::vector<uint8_t>((uint8_t*)&v9,(uint8_t*)&v9+sizeof(Settings)); }   // same size as versions 10 to 12
+    st["cfg"]=std::vector<uint8_t>((uint8_t*)&v9,(uint8_t*)&v9+offsetof(Settings,pumpStartMs)); }   // versions 9 to 12 stored everything before pumpStartMs
   boot();
   CHECK(cfg.version==SETTINGS_VERSION && cfg.screenFont==0, "version 9 settings not migrated to the default screen font");
   CHECK(cfg.saveMinLpm==1.5f && cfg.language==LANG_EN && !strcmp(cfg.viewerPassword,"family-view-2"), "version 9 values lost in the migration");
@@ -127,7 +128,7 @@ int main(){
   st.clear(); { Settings v11; settingsDefaults(v11); v11.version=11; v11.screenFont=4; v11.saveMinLpm=2.5f; v11.language=LANG_EN; v11.drain2DurationMs=1500000;
     strlcpy(v11.webPassword,"owner-pass-2",sizeof(v11.webPassword)); strlcpy(v11.ntfyTopic,"gw-private-topic",sizeof(v11.ntfyTopic));
     strlcpy(v11.ntfyServer,"https://ntfy.envs.net",sizeof(v11.ntfyServer));
-    st["cfg"]=std::vector<uint8_t>((uint8_t*)&v11,(uint8_t*)&v11+sizeof(Settings)); }
+    st["cfg"]=std::vector<uint8_t>((uint8_t*)&v11,(uint8_t*)&v11+offsetof(Settings,pumpStartMs)); }
   boot();
   CHECK(cfg.version==SETTINGS_VERSION && cfg.screenFont==0, "version 11 settings with the Large font do not start in Hyperlegible");
   CHECK(cfg.saveMinLpm==2.5f && cfg.language==LANG_EN && cfg.drain2DurationMs==1500000 && !strcmp(cfg.webPassword,"owner-pass-2") && !strcmp(cfg.ntfyTopic,"gw-private-topic"),
@@ -137,13 +138,27 @@ int main(){
   printf("S11 settings from 3.6-3.13 (version 10) keep the chosen screen font; the old default alert server moves to the new one (3.15)\n");
   st.clear(); { Settings v10; settingsDefaults(v10); v10.version=10; v10.screenFont=2; strlcpy(v10.ntfyServer,"https://ntfy.sh",sizeof(v10.ntfyServer));
     strlcpy(v10.ntfyTopic,"gw-private-topic",sizeof(v10.ntfyTopic));
-    st["cfg"]=std::vector<uint8_t>((uint8_t*)&v10,(uint8_t*)&v10+sizeof(Settings)); }
+    st["cfg"]=std::vector<uint8_t>((uint8_t*)&v10,(uint8_t*)&v10+offsetof(Settings,pumpStartMs)); }
   boot();
   CHECK(cfg.version==SETTINGS_VERSION && cfg.screenFont==2, "version 10 screen font not kept");
   CHECK(!strcmp(cfg.ntfyServer,"https://ntfy.hostux.net") && !strcmp(cfg.ntfyTopic,"gw-private-topic"), "the old default alert server did not move to https://ntfy.hostux.net, or the topic was lost");
   { Settings fresh; settingsDefaults(fresh); CHECK(fresh.screenFont==0 && !strcmp(fresh.ntfyServer,"https://ntfy.hostux.net"), "factory defaults are not Hyperlegible and https://ntfy.hostux.net"); }
   strlcpy(cfg.ntfyServer,"https://ntfy.sh",sizeof(cfg.ntfyServer)); settingsSave(); boot();
   CHECK(!strcmp(cfg.ntfyServer,"https://ntfy.sh"), "https://ntfy.sh chosen again in Settings after the update was not kept");
+  printf("S12 settings from 3.15-3.18.1 (version 12): every value kept, the pump start time starts at 3 s; 1 to 10 s (3.18.2)\n");
+  st.clear(); { Settings v12; settingsDefaults(v12); v12.version=12; v12.screenFont=3; v12.saveMinLpm=1.5f; v12.language=LANG_EN; v12.edgeDetectMs=6000;
+    strlcpy(v12.webPassword,"owner-pass-3",sizeof(v12.webPassword)); strlcpy(v12.viewerPassword,"family-view-3",sizeof(v12.viewerPassword));
+    v12.pumpStartMs=0xDEADBEEF;   // not stored by version 12
+    st["cfg"]=std::vector<uint8_t>((uint8_t*)&v12,(uint8_t*)&v12+offsetof(Settings,pumpStartMs)); }
+  boot();
+  CHECK(cfg.version==SETTINGS_VERSION && cfg.pumpStartMs==3000, "version 12 settings: pump start time not the 3 s default");
+  CHECK(cfg.screenFont==3 && cfg.saveMinLpm==1.5f && cfg.language==LANG_EN && cfg.edgeDetectMs==6000 &&
+        !strcmp(cfg.webPassword,"owner-pass-3") && !strcmp(cfg.viewerPassword,"family-view-3"), "version 12 values lost in the migration");
+  CHECK(st["cfg"].size()==sizeof(Settings), "version 12 migration not saved in the new size");
+  cfg.pumpStartMs=4500; settingsSave(); cfg.pumpStartMs=3000; boot();
+  CHECK(cfg.pumpStartMs==4500, "pump start time not kept after a restart");
+  cfg.pumpStartMs=200;   settingsSanitize(cfg); CHECK(cfg.pumpStartMs==1000,  "pump start time below 1 s accepted");
+  cfg.pumpStartMs=60000; settingsSanitize(cfg); CHECK(cfg.pumpStartMs==10000, "pump start time above 10 s accepted");
 
   printf("C1 cycle snapshot: saved and read back whole; removed at the end (3.10)\n");
   st.clear(); boot();

@@ -56,8 +56,10 @@ extern volatile uint32_t drainPulseCount;
                                 // The chip's own start-up messages go out on TX0 before setup() runs, so the
                                 // buzzer may chirp briefly at power-on; setup() drives it LOW first thing.
 #define EVENT_LOG_SIZE 50       // events kept for the Service tab (in RAM; cleared at restart)
-#define PUMP_START_GRACE_MS 1000 // after the pump starts, flow has this long to establish
+#define PUMP_START_GRACE_MS 3000 // default for Settings "Pump start time": after the pump starts, flow has this long to reach the sensor (1 s until 3.18.1)
 #define PUMP_NO_FLOW_MS     300  // pump stops when no tap-sensor pulse arrives for this long
+#define PUMP_RETRY_MS       5000 // after a stop, while the machine still draws (tap water), the pump tries again after this long (3.18.2)
+#define PUMP_RETRY_STARTS   3    // ... at most this many times in one draw (3.18.2)
 #define PUMP_DRY_ALERT      3    // alert after this many pump starts without flow in one cycle
 #define OLED_WIDTH 128           // Width of the OLED display
 #define OLED_HEIGHT 64           // Height of the OLED display (3.12: 0.96" 128x64, rows 0-15 yellow, 16-63 blue)

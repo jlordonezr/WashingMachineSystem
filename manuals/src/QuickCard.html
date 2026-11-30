@@ -41,7 +41,7 @@ A 4th press goes back to Reuse and save. From step 4 the screen says <i>Modo fij
 <tr><td>Start washer › Press START</td><td>Inicie lavadora › y pulse START</td><td>Ready for a wash</td></tr>
 <tr><td>Waiting to fill</td><td>Esperando agua</td><td>The washing machine has not started taking water yet</td></tr>
 <tr><td>Reusing water</td><td>Reusando agua</td><td>The machine is filling with water saved in the tank</td></tr>
-<tr><td>Using tap water</td><td>Agua de la llave</td><td>The machine is filling from the tap</td></tr>
+<tr><td>Using tap water</td><td>Agua de la llave</td><td>The machine is filling from the tap. With water in the tank this lasts a few seconds at the start of a draw; if it lasts, see <i>Recent events</i> in the app (pump start)</td></tr>
 <tr><td>Using tap water › Tank is low</td><td>Agua de la llave › Tanque bajo</td><td>Not enough water in the tank, so the tap is used</td></tr>
 <tr><td>Washing... / Rinsing...</td><td>Lavando... / Enjuagando...</td><td>The machine has filled and is working</td></tr>
 <tr><td>25 min left</td><td>Faltan 25 min</td><td>About how long the wash still needs (learnt from earlier washes)</td></tr>
@@ -78,7 +78,7 @@ A 4th press goes back to Reuse and save. From step 4 the screen says <i>Modo fij
 <p>Phone alerts start with <i>Reuse Water:</i> (Spanish: <i>Reúso de Agua:</i>).</p>
 <p>Technician: <span class="blank"></span> Phone: <span class="blank"></span></p>
 
-<h2 class="page-break">Installer commissioning checklist (firmware 3.18.1)</h2>
+<h2 class="page-break">Installer commissioning checklist (firmware 3.18.2)</h2>
 <p>Firmware 3.0 has run correctly on the installed system. Firmware 3.1 adds the Spanish texts and the language setting. Firmware 3.2 renames the app to Reuse Water System, adds the start-up animation and a clearer screen font, and moves the optional buzzer from D12 to D1, on the same control logic. Firmware 3.3 makes the screen messages explain themselves in short pages and makes phone alerts more reliable. Complete these checks when installing or replacing a controller.</p>
 <h3>Hardware</h3>
 <ul class="check">
@@ -92,20 +92,21 @@ A 4th press goes back to Reuse and save. From step 4 the screen says <i>Modo fij
 </ul>
 <h3>First start</h3>
 <ul class="check">
-<li><b>Start-up screen:</b> the dog chases the butterfly (about 4 s), then <code>REUSO AGUA</code> / Sistema listo › Version 3.18.1 for 2 s, then <code>LISTO</code>. START during the dog skips it.</li>
+<li><b>Start-up screen:</b> the dog chases the butterfly (about 4 s), then <code>REUSO AGUA</code> / Sistema listo › Version 3.18.2 for 2 s, then <code>LISTO</code>. START during the dog skips it.</li>
 <li><b>Readability:</b> the bold messages can be read from where the household stands.</li>
-<li><b>App address:</b> the app opens at <b>reusewater.local</b>; Service shows firmware 3.18.1.</li>
+<li><b>App address:</b> the app opens at <b>reusewater.local</b>; Service shows firmware 3.18.2.</li>
 <li><b>App during a wash (3.16):</b> keep the app open on Overview through a whole wash and lock the phone for a couple of minutes once; it stays <i>En línea</i> with no error message, and Service → <i>Tiempo de respuesta de la app</i> stays under 300 ms.</li>
 </ul>
 <h3>First cycle (watch the Service tab)</h3>
 <ul class="check">
 <li>Screen shows <code>WASH 1 OF 4</code> with <i>Waiting to fill</i>, then <i>Reusing water</i> or <i>Using tap water</i>, then <i>Washing...</i>.</li>
 <li>The pump turns on when the machine draws water and off within about 0.3 s after it stops (<i>Recent events</i>: “Pump stopped: machine closed its inlet”).</li>
+<li><b>Pump start (3.18.2):</b> with water in the tank, step 1 shows <i>Reusing water</i> for the whole fill, not <i>Using tap water</i>. <i>Recent events</i> must not show “Pump stopped: no water after starting”; if it does, bleed the air from the pump and hose, or raise Settings → <i>Pump start time</i> (default 3 s) until it stops appearing.</li>
 <li>Step 1 ends only when the wash drain starts, not before (<i>Machine filled</i> appears first).</li>
 <li>Step 4 saves water (<i>Saving water › Ends in …</i>); the fill valve is on and the drain valve off in <i>Valves and pump</i>. When the pump-out ends, the screen shows <i>Low flow › Ends in …</i> and the fill valve turns off within about 3 s.</li>
 <li><code>DONE</code> shows the litres reused and saved; <i>Water use</i> shows the wash. With the buzzer on: two short beeps.</li>
 </ul>
-<h3>Firmware features (3.0 to 3.18.1)</h3>
+<h3>Firmware features (3.0 to 3.18.2)</h3>
 <ul class="check">
 <li><b>Passwords:</b> the app asked for new passwords on first use, and both were changed.</li>
 <li><b>Sign in once:</b> on the household's phones, sign in with <i>Recordar este dispositivo</i> on; close the browser and open the app again: it opens straight to Overview, with no password.</li>

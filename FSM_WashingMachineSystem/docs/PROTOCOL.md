@@ -1,4 +1,4 @@
-# Communication protocol – firmware 3.18
+# Communication protocol – firmware 3.18.2
 
 The controller and the app talk over HTTP/1.1 on port 80 of the home network. The app is the page at `/`; it polls `GET /api/status` every 2 s, one request at a time and only while the page is shown (3.16), and sends actions as `POST` requests. Alerts go from the controller to an ntfy server over HTTPS. Nothing else leaves the board except NTP and mDNS.
 
@@ -22,8 +22,8 @@ The controller and the app talk over HTTP/1.1 on port 80 of the home network. Th
 | GET | `/` | — | page | 401, 429 |
 | GET | `/api/status` | — | status JSON (below) | 401, 429 |
 | GET | `/api/ping` | — | `{"ok":true,"uptimeS":n}`; **public**, no sign-in, reads nothing, for timing the controller (3.16, `tools/latency_probe.py`) | — |
-| GET | `/api/settings` | — | settings JSON (no passwords; `viewerOn` says whether the viewer user is on, 3.5) | 401, 403 (viewer), 429 |
-| POST | `/api/settings` | any of: `washPeriodS`, `washOpenS`, `drain2Min`, `edgeS`, `stepAlertMin`, `manualWashMaxMin`, `tankMaxAgeH`, `minFillLitres`, `flowOnLpm`, `saveMinLpm` (0.5–10, 3.4), `buzzerOn` (0/1), `allowRemoteStart` (0/1), `language` (`es` / `en`, 3.1), `screenFont` (0–3: Hyperlegible, Plain sans, Terminal bold, Schoolbook bold; 3.6), `ntfyServer`, `ntfyTopic`, `timeZone`, `webPassword`, `otaPassword`, `viewerOn` (0 turns the viewer off and forgets its password; 1 needs a password, 3.5), `viewerPassword` (8–32, not the dashboard password, 3.5) | the saved settings JSON | 400 (message says which field), 403 (viewer), 500 (flash write failed) |
+| GET | `/api/settings` | — | settings JSON (no passwords; `viewerOn` says whether the viewer user is on, 3.5; `pumpStartS` from 3.18.2) | 401, 403 (viewer), 429 |
+| POST | `/api/settings` | any of: `washPeriodS`, `washOpenS`, `drain2Min`, `edgeS`, `pumpStartS` (pump start time, 1–10 s, default 3; outside the range `400 Pump start time: use 1 to 10 s.`; 3.18.2), `stepAlertMin`, `manualWashMaxMin`, `tankMaxAgeH`, `minFillLitres`, `flowOnLpm`, `saveMinLpm` (0.5–10, 3.4), `buzzerOn` (0/1), `allowRemoteStart` (0/1), `language` (`es` / `en`, 3.1), `screenFont` (0–3: Hyperlegible, Plain sans, Terminal bold, Schoolbook bold; 3.6), `ntfyServer`, `ntfyTopic`, `timeZone`, `webPassword`, `otaPassword`, `viewerOn` (0 turns the viewer off and forgets its password; 1 needs a password, 3.5), `viewerPassword` (8–32, not the dashboard password, 3.5) | the saved settings JSON | 400 (message says which field), 403 (viewer), 500 (flash write failed) |
 | POST | `/api/start` | optional `mode` (3.18): `0` *Reuse and save* (the default), `1` *Reuse only* (step 4 sends the rinse water to the drain), `2` *Reuse all* (step 3 also uses tank water, step 4 to the drain). Older pages send `save`: `1` = mode 0, `0` = mode 1 (3.7), still accepted; `mode` wins when both are sent | `{"ok":true}` = request accepted | 400 (`save` not 0 or 1, `mode` not 0, 1 or 2), 403 (turned off in Settings, or viewer), 409 (not Ready) |
 | POST | `/api/stop` | — | `{"ok":true}` = request accepted | 409 `No cycle is running.` (3.0) |
 | POST | `/api/wash` | — | `{"ok":true}` = started | 409 (cycle running, or tank already full) |

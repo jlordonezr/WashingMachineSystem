@@ -223,10 +223,15 @@ const char* checkAndFillWashingMachine() {
   }
 
   // The machine is taking water: supply it from the tank, unless PumpGuard
-  // stopped the pump during this draw (it waits for the next draw).
+  // stopped the pump. After a stop it waits for the next draw or, while the
+  // machine keeps drawing tap water, tries again after PUMP_RETRY_MS (3.18.2).
   bool wantTank = gates.tapSeen && tapFlow().flowing();
   if (pumpAllow(wantTank)) {
-    if (outputsMode() != modeTankFill) logEvent("Pump on: reusing tank water");
+    if (outputsMode() != modeTankFill) {
+      uint8_t tries = pumpRetries();
+      if (tries) logEvent("Pump on again: machine still drawing (try %u of %u)", (unsigned)tries, (unsigned)PUMP_RETRY_STARTS);
+      else       logEvent("Pump on: reusing tank water");
+    }
     fillWashingMachineWithTankWater();
     fillSource = fillFromTank;
     return TR("Using tank water", "Usando agua del tanque");

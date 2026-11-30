@@ -460,5 +460,8 @@
  "mode must be 0, 1 or 2.": "mode debe ser 0, 1 o 2.",
  "Stop ends the cycle at once and returns the controller to Ready. Start is available when the controller is Ready.": "Detener termina el ciclo de inmediato y deja el controlador en Listo. Iniciar está disponible cuando el controlador está Listo.",
  "Cycle mode": "Modo del ciclo",
- "Start cycle": "Iniciar ciclo"
+ "Start cycle": "Iniciar ciclo",
+ "Pump start time": "Tiempo de arranque de la bomba",
+ "How long the tank pump has after starting to get water to the flow sensor before the tap takes over; raise it if the event log shows “Pump stopped: no water after starting” although the pump works (in seconds)": "Cuánto tiempo tiene la bomba del tanque, después de arrancar, para que el agua llegue al sensor de flujo antes de que se use la llave; súbalo si el registro de eventos muestra “Pump stopped: no water after starting” aunque la bomba funcione (en segundos)",
+ "Pump start time: use 1 to 10 s.": "Tiempo de arranque de la bomba: use de 1 a 10 s."
 }

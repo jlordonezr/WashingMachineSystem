@@ -35,7 +35,7 @@ let onStart = () => {};        // what the mock does when /api/start arrives
 let lastStartBody = null;      // form body of the last /api/start
 let onTestAlert = () => {};
 let settings = { language: 'en', buzzerOn: false, minFillLitres: 3, saveMinLpm: 0.5, flowOnLpm: 1, washPeriodS: 10, washOpenS: 2,
-    drain2Min: 20, edgeS: 4, stepAlertMin: 90, tankMaxAgeH: 48, manualWashMaxMin: 10, allowRemoteStart: true,
+    drain2Min: 20, edgeS: 4, pumpStartS: 3, stepAlertMin: 90, tankMaxAgeH: 48, manualWashMaxMin: 10, allowRemoteStart: true,
     ntfyServer: 'https://ntfy.hostux.net', ntfyTopic: 'x', screenFont: 0, screenFontCount: 4, timeZone: '<-05>5' };
 let lastSettingsPost = null;
 let resumeCalls = 0, dismissCalls = 0;
@@ -644,6 +644,31 @@ async function fresh(browser, base, ctxOpts) {
     await ctx.close();
   }
   status = baseStatus(); settings.language = 'en';
+
+  // A26 Pump start time (3.18.2): shows the controller's value, sends pumpStartS, refuses 1-10 s
+  // outside the range on the page, falls back to 3 s with an older controller, Spanish label.
+  {
+    status = baseStatus(); settings.pumpStartS = 4; lastSettingsPost = null;
+    const { ctx, page } = await fresh(browser, base);
+    await page.click('#tab-settings'); await tick(page, 500);
+    check((await page.inputValue('#f-pumpStartS')) === '4', 'A26 pump start time not filled from the settings');
+    await page.fill('#f-pumpStartS', '12'); await page.click('#btnSave'); await tick(page, 500);
+    check(lastSettingsPost === null && (await page.isVisible('#e-pumpStartS')), 'A26 12 s accepted on the page (1 to 10 s)');
+    await page.fill('#f-pumpStartS', '4.5'); await page.click('#btnSave'); await tick(page, 1000);
+    check(lastSettingsPost && lastSettingsPost.get('pumpStartS') === '4.5', 'A26 pump start time not sent: ' + (lastSettingsPost && lastSettingsPost.get('pumpStartS')));
+    await ctx.close();
+    delete settings.pumpStartS;                                   // a 3.18.1 controller has no such setting
+    const b = await fresh(browser, base);
+    await b.page.click('#tab-settings'); await tick(b.page, 500);
+    check((await b.page.inputValue('#f-pumpStartS')) === '3', 'A26 older controller: field not at the 3 s default');
+    await b.ctx.close();
+    settings.pumpStartS = 3; status = baseStatus(); status.lang = 'es'; settings.language = 'es';
+    const c = await fresh(browser, base);
+    await c.page.click('#tab-settings'); await tick(c.page, 500);
+    check((await c.page.innerText('label[for=f-pumpStartS]')).trim() === 'Tiempo de arranque de la bomba', 'A26 Spanish label missing');
+    await c.ctx.close();
+    status = baseStatus(); settings.language = 'en';
+  }
 
   await browser.close(); server.close();
   console.log(passes + ' checks passed, ' + failures + ' failed');

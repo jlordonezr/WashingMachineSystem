@@ -13,6 +13,11 @@ static Preferences prefs;
 // Version 8 data is everything before viewerPassword (3.4 stored that many bytes).
 static_assert(offsetof(Settings, viewerPassword) == offsetof(Settings, saveMinLpm) + sizeof(float),
               "viewerPassword must follow saveMinLpm directly so version 8 settings migrate");
+// Versions 9-12 stored everything before pumpStartMs (the old sizeof(Settings),
+// viewerPassword rounded up to the 4-byte alignment).
+static const size_t SETTINGS_V12_LEN = offsetof(Settings, pumpStartMs);
+static_assert(SETTINGS_V12_LEN == ((offsetof(Settings, viewerPassword) + 33 + 3) / 4) * 4,
+              "pumpStartMs must follow viewerPassword directly so versions 9-12 settings migrate");
 
 // Reads one stored history record. Returns 1 for the current format, 2 for a
 // migrated version 1 record, 0 if missing or unreadable.
@@ -65,6 +70,7 @@ void settingsDefaults(Settings& s) {
   s.language         = LANG_ES;
   s.screenFont       = 0;
   s.saveMinLpm       = SAVE_MIN_LPM;
+  s.pumpStartMs      = PUMP_START_GRACE_MS;
   s.allowRemoteStart = true;   // dashboard start buttons; each asks for confirmation
   strlcpy(s.ntfyServer,  DEFAULT_NTFY_SERVER,  sizeof(s.ntfyServer));
   strlcpy(s.ntfyTopic,   "",                   sizeof(s.ntfyTopic));
@@ -89,6 +95,7 @@ void settingsSanitize(Settings& s) {
   if (!(s.minFillLitres >= 0.5f && s.minFillLitres <= 50.0f)) s.minFillLitres = MIN_FILL_LITRES;
   if (!(s.saveMinLpm >= 0.5f && s.saveMinLpm <= 10.0f)) s.saveMinLpm = SAVE_MIN_LPM;          // also catches NaN
   s.manualWashMs     = clampU32(s.manualWashMs, 60000, 1800000);         // 1 .. 30 min
+  s.pumpStartMs      = clampU32(s.pumpStartMs, 1000, 10000);             // 1 .. 10 s (3.18.2)
   s.ntfyServer[sizeof(s.ntfyServer) - 1]   = '\0';
   s.ntfyTopic[sizeof(s.ntfyTopic) - 1]     = '\0';
   s.timeZone[sizeof(s.timeZone) - 1]       = '\0';
@@ -115,13 +122,24 @@ void settingsBegin() {
   prefs.begin("greywater", false);
 
   settingsDefaults(cfg);
+  // Older versions store fewer bytes: the fields they don't have keep these
+  // factory values (pumpStartMs, 3.18.2).
   Settings stored;
+  settingsDefaults(stored);
   if (prefs.getBytesLength("cfg") == sizeof(Settings) &&
       prefs.getBytes("cfg", &stored, sizeof(stored)) == sizeof(stored) &&
       stored.version == SETTINGS_VERSION) {
     cfg = stored;
-  } else if (prefs.getBytesLength("cfg") == sizeof(Settings) &&
-             prefs.getBytes("cfg", &stored, sizeof(stored)) == sizeof(stored) &&
+  } else if (prefs.getBytesLength("cfg") == SETTINGS_V12_LEN &&
+             prefs.getBytes("cfg", &stored, SETTINGS_V12_LEN) == SETTINGS_V12_LEN &&
+             stored.version == 12) {
+    // Version 12 (3.15-3.18.1): the same fields; the pump start time is new (3.18.2).
+    stored.version = SETTINGS_VERSION;
+    cfg = stored;
+    settingsSanitize(cfg);
+    settingsSave();
+  } else if (prefs.getBytesLength("cfg") == SETTINGS_V12_LEN &&
+             prefs.getBytes("cfg", &stored, SETTINGS_V12_LEN) == SETTINGS_V12_LEN &&
              (stored.version == 11 || stored.version == 10)) {
     // Versions 10 (3.6-3.13) and 11 (3.14) have the same fields and the same
     // font numbers 0-3: the chosen font is kept. Font 4 was Large, in 3.14
@@ -131,8 +149,8 @@ void settingsBegin() {
     cfg = stored;
     settingsSanitize(cfg);
     settingsSave();
-  } else if (prefs.getBytesLength("cfg") == sizeof(Settings) &&
-             prefs.getBytes("cfg", &stored, sizeof(stored)) == sizeof(stored) &&
+  } else if (prefs.getBytesLength("cfg") == SETTINGS_V12_LEN &&
+             prefs.getBytes("cfg", &stored, SETTINGS_V12_LEN) == SETTINGS_V12_LEN &&
              stored.version == 9) {
     // Version 9 has the same fields; its screen font numbers named the fonts
     // removed in 3.6, so the screen starts in the new default font.

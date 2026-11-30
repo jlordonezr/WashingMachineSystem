@@ -181,46 +181,73 @@ struct CycleGates {
 //                tank water is wanted, unless a cut-off is still blocking it.
 //  - mustStop(): asked on every loop pass while the pump runs; true means
 //                "no flow: switch the pump off now".
-//  - After graceMs from start (pump spinning up, tap valve closing), no pulse
-//    for noFlowMs stops the pump. It then stays off until the machine starts a
-//    NEW draw, so it never restarts straight into the closed inlet while the
-//    slow meter still reads "flowing".
+//  - The pump has graceMs from start (spinning up, pushing air out of the hose,
+//    tap valve closing) before it is judged. After that, no pulse for
+//    noFlowMs stops it; with no pulse at all since it started, it stops at
+//    graceMs + noFlowMs.
+//  - After a stop the pump stays off, so it never restarts straight into a
+//    closed inlet while the slow meter still reads "flowing". It may start
+//    again when (3.18.2):
+//      * the machine starts a NEW draw (a new confirmed flow start), or
+//      * the machine is still drawing: retryMs after the stop, tap-sensor
+//        pulses (now tap water) are still arriving, at most retryStarts times
+//        per draw. Until 3.18.1 the pump waited for a new draw, and a machine
+//        that kept drawing took the whole fill from the tap after one slow
+//        pump start.
 //  - A stop with no pulse at all since the pump started is a dry start (air
 //    lock, blocked intake): counted so the firmware can raise an alert.
 class PumpGuard {
 public:
-  void configure(uint32_t graceMs, uint32_t noFlowMs) { graceMs_ = graceMs; noFlowMs_ = noFlowMs; }
+  void configure(uint32_t graceMs, uint32_t noFlowMs, uint32_t retryMs, uint8_t retryStarts) {
+    graceMs_ = graceMs; noFlowMs_ = noFlowMs; retryMs_ = retryMs; retryStarts_ = retryStarts;
+  }
 
-  bool allow(bool wantTankWater, uint32_t flowStarts, uint32_t nowMs) {
-    if (blocked_ && flowStarts > blockedAtStarts_) blocked_ = false;   // a new draw began
+  // lastPulseMs = millis() of the most recent tap-sensor pulse.
+  bool allow(bool wantTankWater, uint32_t flowStarts, uint32_t lastPulseMs, uint32_t nowMs) {
+    if (flowStarts != drawStarts_) { drawStarts_ = flowStarts; retries_ = 0; }   // a new draw: new tries
+    if (blocked_ && flowStarts > blockedAtStarts_) blocked_ = false;              // a new draw began
+    if (blocked_ && wantTankWater && retries_ < retryStarts_ &&
+        nowMs - blockedMs_ >= retryMs_ &&
+        (int32_t)(lastPulseMs - blockedMs_) > 0 && nowMs - lastPulseMs < noFlowMs_) {
+      blocked_ = false; ++retries_;                                                // still drawing: try again
+    }
     if (!wantTankWater || blocked_) { running_ = false; return false; }
     if (!running_) { running_ = true; startMs_ = nowMs; pulseSinceStart_ = false; }
     return true;
   }
 
-  // lastPulseMs = millis() of the most recent sensor pulse.
   bool mustStop(uint32_t lastPulseMs, uint32_t flowStarts, uint32_t nowMs) {
     if (!running_) return false;
-    if ((int32_t)(lastPulseMs - startMs_) > 0) pulseSinceStart_ = true;
-    if (nowMs - startMs_ < graceMs_) return false;
-    uint32_t quiet = (int32_t)(lastPulseMs - startMs_) > 0 ? nowMs - lastPulseMs : nowMs - startMs_;
+    // Pulses in the first noFlowMs are the tap water still running while the
+    // tap valve closes, not the pump (3.18.2: else a retry, which starts while
+    // tap water flows, could never count as a dry start).
+    if ((int32_t)(lastPulseMs - startMs_) > (int32_t)noFlowMs_) pulseSinceStart_ = true;
+    uint32_t ran = nowMs - startMs_;
+    if (ran < graceMs_) return false;
+    uint32_t quiet = pulseSinceStart_ ? nowMs - lastPulseMs : ran - graceMs_;
     if (quiet < noFlowMs_) return false;
-    running_ = false; blocked_ = true; blockedAtStarts_ = flowStarts;
+    running_ = false; blocked_ = true; blockedAtStarts_ = flowStarts; blockedMs_ = nowMs;
     lastStopDry_ = !pulseSinceStart_;
     if (lastStopDry_) ++dryStarts_;
     return true;
   }
 
-  void reset()           { running_ = false; blocked_ = false; }   // new cycle
+  // True once the pump has run graceMs: the tank-wash valve may then take part
+  // of its water without starving the start (3.18.2).
+  bool started(uint32_t nowMs) const { return running_ && nowMs - startMs_ >= graceMs_; }
+
+  void reset()           { running_ = false; blocked_ = false; retries_ = 0; }   // new step
   void clearDryStarts()  { dryStarts_ = 0; }
   bool     running()     const { return running_; }
   bool     lastStopDry() const { return lastStopDry_; }
   uint32_t dryStarts()   const { return dryStarts_; }
+  uint8_t  retries()     const { return retries_; }      // tries again in this draw
 
 private:
-  uint32_t graceMs_ = 1000, noFlowMs_ = 300;
+  uint32_t graceMs_ = 3000, noFlowMs_ = 300, retryMs_ = 5000;
+  uint8_t  retryStarts_ = 3, retries_ = 0;
   bool     running_ = false, blocked_ = false, pulseSinceStart_ = false, lastStopDry_ = false;
-  uint32_t startMs_ = 0, blockedAtStarts_ = 0, dryStarts_ = 0;
+  uint32_t startMs_ = 0, blockedAtStarts_ = 0, blockedMs_ = 0, dryStarts_ = 0, drawStarts_ = 0;
 };
 
 // Interrupt glitch filter: pulses closer than minUs apart are electrical noise
