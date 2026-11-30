@@ -16,5 +16,11 @@ Firmware for one **Arduino Nano ESP32** (`esp32:esp32:nano_nora`) that runs the 
 - No secrets (Wi-Fi, ntfy topics, passwords) in code or commits.
 - Every screen text must fit 128 px in all four fonts and both languages (`tools/check_screen_text.py`); every dashboard text needs a Spanish entry in `web/es.json`.
 
+## Project standards
+Follow these for all new code, tests and docs:
+- Naming: @standards/naming-conventions.md
+- Error handling: @standards/error-handling.md
+- Testing: @standards/testing-requirements.md
+
 ## Code review
 For reviews, audits or "is this ready to flash/release?" use the `arduino-review` skill (`/arduino-review`).
